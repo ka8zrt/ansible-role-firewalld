@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: BSD-3-Clause
+---
+# defaults file for firewalld
+
+# Local Variables:
+# mode: yaml
+# yaml-indent-offset: 2
+# indent-tabs-mode: nil
+# truncate-lines: t
+# eval: (add-hook 'before-save-hook #'delete-trailing-whitespace nil t)
+# End:

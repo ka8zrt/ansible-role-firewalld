@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: BSD-3-Clause
+---
+- name: Test for firewalld
+  hosts: localhost
+  remote_user: root
+  roles:
+    - firewalld
+
+# Local Variables:
+# mode: yaml
+# yaml-indent-offset: 2
+# indent-tabs-mode: nil
+# truncate-lines: t
+# eval: (add-hook 'before-save-hook #'delete-trailing-whitespace nil t)
+# End:
