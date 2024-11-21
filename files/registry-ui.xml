@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>registry-ui</short>
+  <description>This is the inbound port to the Docker Registry UI.</description>
+  <port protocol="tcp" port="5001"/>
+</service>

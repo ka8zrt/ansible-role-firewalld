@@ -1,6 +1,228 @@
 # SPDX-License-Identifier: BSD-3-Clause
 ---
 # tasks file for firewalld
+- name: Make sure that the OS is supported by this role.
+  ansible.builtin.meta: end_role
+  when: ansible_facts.os_family not in [ "RedHat" ]
+
+- name: Make sure we have the ipnetzone defined for the default IPv4 network of the host.
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.default_ipv4.network in firewalld_ipnetzones
+
+- name: Make sure the target has the facts files from gather_facts.
+  ansible.builtin.include_role:
+    name: cinnion.gather_facts
+    tasks_from: pre-tasks.yml
+
+- name: Updating facts
+  ansible.builtin.setup:
+    gather_subset: local
+  when: post_isl_update_facts
+
+- name: Show ansible_local
+  ansible.builtin.debug:
+    msg: "{{ msg.split('\n') }}"
+    verbosity: 1
+  vars:
+    msg: |
+      {{ ansible_facts.ansible_local | to_nice_json }}
+
+- name: Define network zone related variable.
+  ansible.builtin.set_fact:
+    my_ipnetzone: "{{ firewalld_ipnetzones[ansible_facts.default_ipv4.network] }}"
+
+- name: Define current and target firewall zone.
+  ansible.builtin.set_fact:
+    firewalld_target_zone: "{{ firewalld_host_zone | default (my_ipnetzone['firewalld_zone']) }}"
+    my_network_zone: "{{ my_ipnetzone['zone'] }}"
+    firewalld_current_default_zone: "{{ (ansible_facts.ansible_local.firewalld | default(dict(default_zone='***UNDEFINED***')))['default_zone'] }}"
+
+- name: Copy over custom firewalld service definitions.
+  ansible.builtin.copy:
+    src: ./
+    dest: /usr/lib/firewalld/services/
+    owner: root
+    group: root
+    mode: "0644"
+    seuser: system_u
+    serole: object_r
+    setype: lib_t
+
+- name: Change default zone if it needs changed.
+  block:
+    - name: Set the default firewall zone.
+      ansible.builtin.command: firewall-cmd --set-default-zone="{{ firewalld_target_zone }}"
+      register: default_zone_set
+      changed_when:
+        - '"ZONE_ALREADY_SET" not in default_zone_set.stderr'
+      notify: Reload firewalld
+
+    - name: Reload the firewall
+      ansible.builtin.meta: flush_handlers
+
+    - name: Refresh local facts
+      ansible.builtin.setup:
+        gather_subset: local
+
+    - name: Show ansible_local following the change
+      ansible.builtin.debug:
+        msg: "{{ msg.split('\n') }}"
+      vars:
+        msg: |
+          {{ ansible_facts.ansible_local | to_nice_json }}
+  when: firewalld_current_default_zone != firewalld_target_zone
+
+- name: Get the current firewall facts
+  ansible.builtin.set_fact:
+    my_firewall: "{{ ansible_facts.ansible_local.firewalld }}"
+
+- name: Show my_ipnetzone and my_firewall
+  ansible.builtin.debug:
+    msg: "{{ msg.split('\n') }}"
+    verbosity: 1
+  vars:
+    msg: |
+      My IPNetZone:
+      -------------
+      {{ my_ipnetzone | to_nice_json }}
+
+      my_firewall:
+      ------------
+      {{ my_firewall | to_nice_json }}
+
+- name: Define IP based firewalld_zone facts
+  ansible.builtin.set_fact:
+    firewalld_target_services: "{{ my_ipnetzone['services'] | default([ ]) }}"
+    firewalld_current_services: "{{ my_firewall['services'] | default([ ]) | list }}"
+    firewalld_current_ports: "{{ my_firewall['ports'] | default([ ]) | list }}"
+
+- name: Get firewalld_host_ports_ variables
+  ansible.builtin.set_fact:
+    matching_var_names: "{{ query('ansible.builtin.varnames', '^firewalld_host_ports_.?') | sort(reverse=true) | list }}"
+
+- name: Show list of variables
+  ansible.builtin.debug:
+    var: matching_var_names
+    verbosity: 1
+
+- name: Combine the firewalld_host_ports variables
+  ansible.builtin.set_fact:
+    firewalld_host_ports: "{{ firewalld_host_ports | default([]) | union(query('ansible.builtin.vars', item)) | ansible.builtin.flatten }}"
+  loop: "{{ matching_var_names }}"
+  when: matching_var_names | length > 0
+
+- name: Show the value of firewalld_host_ports
+  ansible.builtin.debug:
+    var: firewalld_host_ports
+
+- name: Get firewalld_host_services_ variables
+  ansible.builtin.set_fact:
+    matching_var_names: "{{ query('ansible.builtin.varnames', '^firewalld_host_services_.?') | sort(reverse=true) | list }}"
+
+- name: Show list of variables
+  ansible.builtin.debug:
+    var: matching_var_names
+    verbosity: 1
+
+- name: Combine the firewalld_host_services variables
+  ansible.builtin.set_fact:
+    firewalld_host_services: "{{ firewalld_host_services | default([]) | union(query('ansible.builtin.vars', item)) | ansible.builtin.flatten }}"
+  loop: "{{ matching_var_names }}"
+  when: matching_var_names | length > 0
+
+- name: Show the value of firewalld_host_services
+  ansible.builtin.debug:
+    var: firewalld_host_services
+
+- name: Merge the aggregated host services lists with those defined in the ipnetzone, and make sure it includes ssh.
+  ansible.builtin.set_fact:
+    firewalld_host_services: "{{ firewalld_target_services | default([]) | union(firewalld_host_services | default([])) | union(firewalld_protected_services) }}"
+
+- name: Determine enable/disable lists
+  ansible.builtin.set_fact:
+    firewalld_enable_ports: "{{ firewalld_host_ports | difference(firewalld_current_ports) }}"
+    firewalld_disable_ports: "{{ firewalld_current_ports | difference(firewalld_host_ports) }}"
+    firewalld_enable_services: "{{ firewalld_host_services | difference(firewalld_current_services) }}"
+    firewalld_disable_services: "{{ firewalld_current_services | difference(firewalld_host_services) }}"
+
+- name: Debug
+  ansible.builtin.debug:
+    msg: "{{ msg.split('\n') }}"
+  vars:
+    msg: |
+       Default network ("default_ipv4"):
+       --------------------------------
+       {{ ansible_facts['default_ipv4'] | default({}) | to_nice_json }}
+
+       Local facts ("ansible_local"):
+       --------------------------------
+       {{ ansible_facts.ansible_local | default({}) | to_nice_json }}
+
+       Distribution: {{ ansible_facts['distribution'] }}
+       Distribution Version Major: {{ ansible_facts['distribution_major_version'] }}
+
+       My IP Net Zone: {{ my_ipnetzone | to_nice_json }}
+       My Firewall: {{ my_firewall | to_nice_json }}
+
+       Current default zone: {{ firewalld_current_default_zone }}
+       My Firewall zone: {{ firewalld_target_zone }}
+       My Network zone: {{ my_network_zone }}
+
+       Current services: {{ firewalld_current_services }}
+       My Services: {{ firewalld_target_services }}
+       Host services: {{ firewalld_host_services | default("---UNDEFINED---") }}
+       Missing services: {{ firewalld_enable_services }}
+       Extra services: {{ firewalld_disable_services }}
+
+       Current ports: {{ firewalld_current_ports }}
+       Host ports: {{ firewalld_host_ports | default("---UNDEFINED---") }}
+       Missing ports: {{ firewalld_enable_ports }}
+       Extra ports: {{ firewalld_disable_ports }}
+
+- name: Enable services which are not yet enabled.
+  ansible.builtin.firewalld:
+    zone: "{{ firewalld_target_zone }}"
+    service: "{{ item }}"
+    state: enabled
+    permanent: true
+  notify: Reload firewalld
+  with_items: "{{ firewalld_enable_services }}"
+
+- name: Disable services which are not in our list.
+  ansible.builtin.firewalld:
+    zone: "{{ firewalld_target_zone }}"
+    service: "{{ item }}"
+    state: disabled
+    permanent: true
+  notify: Reload firewalld
+  with_items: "{{ firewalld_disable_services | reject('equalto', 'ssh') | list }}"
+
+- name: Enable ports which are not yet enabled.
+  ansible.builtin.firewalld:
+    zone: "{{ firewalld_target_zone }}"
+    port: "{{ item }}"
+    state: enabled
+    permanent: true
+  notify: Reload firewalld
+  with_items: "{{ firewalld_enable_ports }}"
+
+- name: Disable ports which are not in our list.
+  ansible.builtin.firewalld:
+    zone: "{{ firewalld_target_zone }}"
+    port: "{{ item }}"
+    state: disabled
+    permanent: true
+  notify: Reload firewalld
+  with_items: "{{ firewalld_disable_ports | reject('equalto', 'ssh') | list }}"
+
+- name: Change default zone
+  ansible.builtin.command: firewall-cmd --set-default-zone="{{ firewalld_target_zone }}"
+  notify: Reload firewalld
+  register: result
+
+- name: Refresh local facts
+  ansible.builtin.setup: filter=ansible_local
 
 # Local Variables:
 # mode: yaml

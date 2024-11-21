@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>Chrony ports</short>
+  <description>The ports used by chrony.</description>
+
+  <!-- NTP -->
+  <port protocol="tcp" port="123"/>
+  <port protocol="udp" port="123"/>
+
+  <!-- chrony-control -->
+  <port protocol="udp" port="323"/>
+
+  <!-- NTS/KE -->
+  <port protocol="tcp" port="4460"/>
+</service>

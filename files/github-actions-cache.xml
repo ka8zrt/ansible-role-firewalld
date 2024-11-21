@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<service>
+  <short>github-actions-cache</short>
+  <description>This is the inbound port to the GHA Cache server.</description>
+  <port protocol="tcp" port="5002"/>
+</service>

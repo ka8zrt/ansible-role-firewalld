@@ -1,0 +1,57 @@
+---
+# IP Network Zone Map
+#
+# The top level value is the key, and is looked up using ansible_default_ipv4['network'].
+#
+# Under it are the following keys:
+#  - network: The descriptive name for the network (unreferenced)
+#  - firewalld_zone: The default value for the my_firewalld_zone, unless
+#        overridden by the host/group variables.
+#  - zone: A zone (unreferenced)
+#  - services: The list of services to be enabled, which will be merged with
+#        those defined in the host/group variables, and will be forced to include ssh, or
+#        whatever other services must always be enabled.
+#
+ipnetzones:
+  192.168.1.0:
+    network:        lan
+    firewalld_zone: internal
+    zone:           internal
+    services:
+      - ssh
+      - snmp
+  192.168.2.0:
+    network:        lan
+    firewalld_zone: internal
+    zone:           internal
+    services:
+      - ssh
+      - snmp
+  192.168.3.0:
+    network:        dmz
+    firewalld_zone: dmz
+    zone:           dmz
+    services:
+      - ssh
+      - snmp
+  192.168.4.0:
+    network:        dmz2
+    firewalld_zone: dmz
+    zone:           dmz2
+    services:
+      - ssh
+      - snmp
+  192.168.5.0:
+    network:        subnet5
+    firewalld_zone: dmz
+    zone:           subnet5
+    services:
+      - ssh
+      - snmp
+  192.168.6.0:
+    network:        subnet6
+    firewalld_zone: dmz
+    zone:           subnet6
+    services:
+      - ssh
+      - snmp

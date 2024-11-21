@@ -2,6 +2,40 @@
 ---
 # defaults file for firewalld
 
+# These variables are freeform set of variables, all starting with the string
+# `firewalld_host_ports_` with some extension. They each are a list of the ports
+# which are supposed to be allowed ingress by `firewalld`. Each entry takes the
+# form of "port/protocol", and the list is aggregated from the contents of
+# variables of the form `firewalld_host_ports_*`, in reverse alphabetical order,
+# so that `firewalld_host_ports_`, intended for host specific ports, is the last
+# one aggregated, and are aggregated into `firewalld_host_ports`. Presently,
+# there is no way to override the list in the host specific (or other) list to
+# remove a port added earlier. That may come later.
+#
+# For this variable, as well as for `firewalld_host_services_`, my personal
+# preference is to define a group for each host service group
+# (e.g. `docker_servers`, `jenkins_servers`, `ldap_servers` and `web_servers`),
+# and for each group, have a file in which there is say
+# `firewalld_host_port_docker` or `firewalld_host_port_ldap`. This allows for a
+# large set of variables with meaningful names which will not collide, and with
+# `firewalld_host_port_` in a host specifice file, can be aggregated to form the
+# full list of ports or services to enable.
+firewalld_host_ports: []
+
+# This is a group of variables all starting with `firewalld_host_services_`, which
+# are defined in either in the host or group variables (see `host_vars/*` and
+# `group_vars/*`), and are lists of service names as used by `firewall-cmd`. They
+# are queried from `varnames`, and aggregated in reverse alphabetical order, so
+# that the variable `firewalld_host_services_` itself can be used for host
+# specific services. Presently, there is no way to override the list in the host
+# specific list to remove a service added earlier. That may come later.
+firewalld_host_services: []
+
+# A list of services which will always be enabled, to protect access to the host.
+# This is merged in with `firewalld_host_services` during the merge process.
+firewalld_protected_services:
+  - ssh
+
 # Local Variables:
 # mode: yaml
 # yaml-indent-offset: 2

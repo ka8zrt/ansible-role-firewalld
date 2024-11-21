@@ -2,6 +2,9 @@
 ---
 # handlers file for firewalld
 
+- name: Reload firewalld
+  ansible.builtin.command: firewall-cmd --complete-reload
+
 # Local Variables:
 # mode: yaml
 # yaml-indent-offset: 2
